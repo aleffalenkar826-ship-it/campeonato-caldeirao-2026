@@ -185,6 +185,7 @@ header.reference-header{display:block!important;width:100%;height:auto!important
 <button data-page="jogadores"><span>♙</span>Jogadores</button>
 <button data-page="partidas"><span>▦</span>Jogos</button>
 <button data-page="tabela"><span>▥</span>Classificação</button>
+<button data-page="classificacao-geral"><span>🏆</span>Classificação Geral</button>
 <button data-page="artilharia"><span>🏅</span>Artilharia</button>
 <button data-page="cartoes"><span>🟨</span>Cartões</button>
 <button class="admin-only" data-page="editar-estatisticas"><span>✏️</span>Editar estatísticas</button>
@@ -227,6 +228,10 @@ header.reference-header{display:block!important;width:100%;height:auto!important
 <section id="tabela" class="page hidden"><h2>Classificação</h2>
 <div class="card" style="margin-bottom:14px"><h3>CHAVE A</h3><div style="overflow:auto"><table><thead><tr><th>#</th><th>Equipe</th><th>PTS</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th></tr></thead><tbody id="standingsA"></tbody></table></div></div>
 <div class="card"><h3>CHAVE B</h3><div style="overflow:auto"><table><thead><tr><th>#</th><th>Equipe</th><th>PTS</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th></tr></thead><tbody id="standingsB"></tbody></table></div></div>
+</section>
+<section id="classificacao-geral" class="page hidden"><h2>Classificação Geral</h2>
+<div class="notice">Ranking geral com todas as equipes das Chaves A e B, ordenado automaticamente pelos resultados das partidas finalizadas.</div>
+<div class="card" style="overflow:auto"><table><thead><tr><th>#</th><th>Equipe</th><th>Chave</th><th>PTS</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th></tr></thead><tbody id="standingsGeneral"></tbody></table></div>
 </section>
 <section id="artilharia" class="page hidden"><h2>Artilharia</h2><div class="card" style="overflow:auto"><table><thead><tr><th>#</th><th>Jogador</th><th>Equipe</th><th>Gols</th></tr></thead><tbody id="scorers"></tbody></table></div></section>
 <section id="cartoes" class="page hidden"><h2>Cartões</h2><div class="card"><div id="cardsList" class="empty">Nenhum cartão registrado.</div></div></section>
@@ -319,6 +324,8 @@ function render(){
  const makeStandings=(group)=>teams.filter(t=>t.chave===group).map(t=>{let s={id:t.id,nome:t.nome,pts:0,j:0,v:0,e:0,d:0,gp:0,gc:0};matches.filter(m=>m.status==='finalizada'&&(m.equipe_casa===t.id||m.equipe_fora===t.id)).forEach(m=>{const home=m.equipe_casa===t.id,gf=Number(home?m.gols_casa:m.gols_fora)||0,ga=Number(home?m.gols_fora:m.gols_casa)||0;s.j++;s.gp+=gf;s.gc+=ga;if(gf>ga){s.v++;s.pts+=3}else if(gf===ga){s.e++;s.pts++}else s.d++;});return s;}).sort((a,b)=>b.pts-a.pts||((b.gp-b.gc)-(a.gp-a.gc))||b.gp-a.gp);
  const drawStandings=(group)=>{const rows=makeStandings(group);return rows.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.nome)}</td><td>${s.pts}</td><td>${s.j}</td><td>${s.v}</td><td>${s.e}</td><td>${s.d}</td><td>${s.gp}</td><td>${s.gc}</td><td>${s.gp-s.gc}</td></tr>`).join('')||'<tr><td colspan="10">Nenhuma equipe atribuída a esta chave.</td></tr>';};
  $('standingsA').innerHTML=drawStandings('A');$('standingsB').innerHTML=drawStandings('B');
+ const generalRows=teams.map(t=>{let row={id:t.id,nome:t.nome,chave:t.chave||'—',pts:0,j:0,v:0,e:0,d:0,gp:0,gc:0};matches.filter(m=>m.status==='finalizada'&&(m.equipe_casa===t.id||m.equipe_fora===t.id)).forEach(m=>{const home=m.equipe_casa===t.id,gf=Number(home?m.gols_casa:m.gols_fora)||0,ga=Number(home?m.gols_fora:m.gols_casa)||0;row.j++;row.gp+=gf;row.gc+=ga;if(gf>ga){row.v++;row.pts+=3;}else if(gf===ga){row.e++;row.pts++;}else row.d++;});return row;}).sort((a,b)=>b.pts-a.pts||((b.gp-b.gc)-(a.gp-a.gc))||b.gp-a.gp||a.nome.localeCompare(b.nome));
+ $('standingsGeneral').innerHTML=generalRows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.nome)}</td><td>${esc(r.chave)}</td><td>${r.pts}</td><td>${r.j}</td><td>${r.v}</td><td>${r.e}</td><td>${r.d}</td><td>${r.gp}</td><td>${r.gc}</td><td>${r.gp-r.gc}</td></tr>`).join('')||'<tr><td colspan="11">Nenhuma equipe cadastrada.</td></tr>';
  $('scorers').innerHTML=players.slice().sort((a,b)=>(Number(b.gols)||0)-(Number(a.gols)||0)).map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.nome)}</td><td>${esc(teamName(p.equipe_id))}</td><td>${Number(p.gols)||0}</td></tr>`).join('')||'<tr><td colspan="4">Nenhum jogador cadastrado.</td></tr>';
  const upcoming=orderedMatches().filter(m=>m.status!=='finalizada').slice(0,5);$('nextGames').innerHTML=upcoming.length?upcoming.map(m=>`<div class="item"><b>${m._ordemExibicao}º JOGO · ${esc(teamName(m.equipe_casa))} x ${esc(teamName(m.equipe_fora))}</b><small class="muted">${esc(m.data||'')}</small></div>`).join(''):'Os jogos cadastrados serão exibidos aqui.';
  refreshSelects();
