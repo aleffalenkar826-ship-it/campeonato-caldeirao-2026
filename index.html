@@ -188,6 +188,7 @@ header.reference-header{display:block!important;width:100%;height:auto!important
 <button data-page="artilharia"><span>🏅</span>Artilharia</button>
 <button data-page="cartoes"><span>🟨</span>Cartões</button>
 <button class="admin-only" data-page="editar-estatisticas"><span>✏️</span>Editar estatísticas</button>
+<button class="admin-only" data-page="acessos"><span>📊</span>Acessos</button>
 <button data-page="regulamento"><span>▤</span>Regulamento</button>
 <button data-page="informacoes"><span>ⓘ</span>Informações</button>
 <button type="button" data-page="admin"><span>⚙</span>Área Admin</button>
@@ -242,6 +243,19 @@ header.reference-header{display:block!important;width:100%;height:auto!important
 <button class="primary" id="saveAdminStats" type="button" style="margin-top:12px">Salvar estatísticas</button>
 </div>
 </section>
+<section id="acessos" class="page hidden admin-only">
+<h2>Estatísticas de acesso</h2>
+<div class="card">
+<p class="muted">Painel privado da administração. Visitantes do campeonato não têm acesso a estes números.</p>
+<div class="stats">
+<div class="stat"><span class="stat-icon">👣</span><strong id="accessTotal">—</strong><small>Acessos registrados</small></div>
+<div class="stat"><span class="stat-icon">👥</span><strong id="accessUnique">—</strong><small>Visitantes estimados</small></div>
+<div class="stat"><span class="stat-icon">📅</span><strong id="accessRecent">—</strong><small>Acessos nos últimos 14 dias</small></div>
+</div>
+<p id="accessStatus" class="muted">Entre como administrador para consultar os dados.</p>
+<button class="primary" type="button" id="refreshAccessStats">Atualizar números</button>
+</div>
+</section>
 <section id="regulamento" class="page hidden"><h2>Regulamento</h2><div class="card"><p class="muted">Consulte aqui as regras oficiais do Campeonato Caldeirão 2026.</p><p>O regulamento será disponibilizado pela organização do campeonato.</p></div></section>
 <section id="informacoes" class="page hidden"><h2>Informações</h2><div class="card"><h3>Campeonato Caldeirão 2026</h3><p>Futebol de Areia - Ribeirãozinho do Maranhão.</p><p class="muted">Acompanhe equipes, jogadores, jogos, classificação, artilharia e disciplina.</p></div></section>
 <div class="notice" id="connection">Conectando ao Firebase...</div>
@@ -269,7 +283,7 @@ const $=id=>document.getElementById(id);
 const connection=(msg,bad=false)=>{const el=$('connection');el.textContent=msg;el.style.background=bad?'#542b36':'#172f49';};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));$(id)?.classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));}
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.page==='admin'){if(isAdmin)showPage('equipes');else $('loginModal').classList.remove('hidden');return;}showPage(b.dataset.page);}));
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.page==='admin'){if(isAdmin)showPage('equipes');else $('loginModal').classList.remove('hidden');return;}if(b.dataset.page==='acessos'&&!isAdmin){$('loginModal').classList.remove('hidden');return;}showPage(b.dataset.page);if(b.dataset.page==='acessos')loadAccessStats();}));
 $('openLogin').addEventListener('click',()=>$('loginModal').classList.remove('hidden'));
 $('closeLogin').addEventListener('click',()=>$('loginModal').classList.add('hidden'));$('logoutAdmin').addEventListener('click',async()=>{try{await auth.signOut();$('loginModal').classList.add('hidden');showPage('inicio');connection('Você saiu da área administrativa.');}catch(e){connection('Erro ao sair: '+e.message,true);}});
 function updateAdminUI(){document.querySelectorAll('.admin-only').forEach(el=>el.classList.toggle('hidden',!isAdmin));$('openLogin').textContent=isAdmin?'🔓':'🔒';}
@@ -348,7 +362,11 @@ $('teamForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin
 $('playerForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin)return;try{await db.collection('jogadores').add({nome:$('playerName').value.trim(),equipe_id:$('playerTeam').value,numero_camisa:$('playerNumber').value?Number($('playerNumber').value):null,posicao:$('playerPosition').value,gols:0,cartoes_amarelos:0,cartoes_vermelhos:0,assistencias:0,jogos:0});e.target.reset();await loadAll();alert('Jogador cadastrado!');}catch(err){alert('Não foi possível cadastrar: '+err.message);}});
 $('matchForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin)return;const home=$('homeTeam').value,away=$('awayTeam').value,ordem=$('matchOrder').value;if(!home||!away||home===away){alert('Selecione duas equipes diferentes.');return;}if(!/^\d+$/.test(ordem)||Number(ordem)<1){alert('Informe a ordem do jogo começando por 1.');return;}try{await db.collection('partidas').add({equipe_casa:home,equipe_fora:away,data:$('matchDate').value,horario:$('matchTime').value,ordem:Number(ordem),status:'agendada',gols_casa:null,gols_fora:null});e.target.reset();await loadAll();alert('Partida agendada!');}catch(err){alert('Não foi possível agendar: '+err.message);}});
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';try{const cred=await auth.signInWithEmailAndPassword($('loginEmail').value.trim(),$('loginPassword').value);if(cred.user.uid!==ADMIN_UID){await auth.signOut();throw new Error('Esta conta não tem permissão de administrador.');}$('loginModal').classList.add('hidden');$('loginPassword').value='';}catch(err){$('loginError').textContent='Não foi possível entrar: '+err.message;}});
-async function start(){try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);db=firebase.firestore();auth=firebase.auth();auth.onAuthStateChanged(user=>{isAdmin=!!user&&user.uid===ADMIN_UID;updateAdminUI();if(user&&!isAdmin)auth.signOut();});await loadAll();}catch(e){connection('Falha ao iniciar Firebase: '+e.message,true);console.error(e);}}
+function getVisitorId(){let id=localStorage.getItem('caldeiraoVisitorId');if(!id){const bytes=new Uint8Array(16);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(bytes);else for(let i=0;i<16;i++)bytes[i]=Math.floor(Math.random()*256);id=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem('caldeiraoVisitorId',id);}return id;}
+async function registerAccess(){try{const sessionKey='caldeiraoAccessLogged';if(sessionStorage.getItem(sessionKey))return;const visitorId=getVisitorId();const now=new Date();const dateKey=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');await db.collection('accessLogs').add({visitorId,dateKey,createdAt:firebase.firestore.FieldValue.serverTimestamp()});sessionStorage.setItem(sessionKey,'1');}catch(e){console.warn('Não foi possível registrar este acesso:',e.message);}}
+async function loadAccessStats(){if(!isAdmin)return;const status=$('accessStatus');status.textContent='Carregando estatísticas...';try{const snap=await db.collection('accessLogs').get();const docs=snap.docs.map(d=>d.data());const unique=new Set(docs.map(d=>d.visitorId).filter(Boolean));const cutoff=new Date();cutoff.setDate(cutoff.getDate()-13);const cutoffKey=[cutoff.getFullYear(),String(cutoff.getMonth()+1).padStart(2,'0'),String(cutoff.getDate()).padStart(2,'0')].join('-');const recent=docs.filter(d=>typeof d.dateKey==='string'&&d.dateKey>=cutoffKey).length;$('accessTotal').textContent=docs.length.toLocaleString('pt-BR');$('accessUnique').textContent=unique.size.toLocaleString('pt-BR');$('accessRecent').textContent=recent.toLocaleString('pt-BR');status.textContent='Última atualização: '+new Date().toLocaleString('pt-BR');}catch(e){status.textContent='Não foi possível consultar os acessos. Confira as regras do Firestore. '+e.message;}}
+$('refreshAccessStats').addEventListener('click',loadAccessStats);
+async function start(){try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);db=firebase.firestore();auth=firebase.auth();auth.onAuthStateChanged(user=>{isAdmin=!!user&&user.uid===ADMIN_UID;updateAdminUI();if(user&&!isAdmin)auth.signOut();if(isAdmin&&$('acessos')?.classList.contains('page')&&!$('acessos').classList.contains('hidden'))loadAccessStats();});await registerAccess();await loadAll();}catch(e){connection('Falha ao iniciar Firebase: '+e.message,true);console.error(e);}}
 updateAdminUI();start();
 </script>
 </body>
